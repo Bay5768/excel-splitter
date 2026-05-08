@@ -6,7 +6,7 @@ export interface ExportFile {
   bytes: Uint8Array
 }
 
-type ShowDirectoryPicker = (options?: { mode?: 'read' | 'readwrite' }) => Promise<{
+type DirectoryHandle = {
   getFileHandle: (
     name: string,
     options?: { create?: boolean },
@@ -16,20 +16,27 @@ type ShowDirectoryPicker = (options?: { mode?: 'read' | 'readwrite' }) => Promis
       close: () => Promise<void>
     }>
   }>
-}>
+}
+
+type ShowDirectoryPicker = (options?: { mode?: 'read' | 'readwrite' }) => Promise<DirectoryHandle>
 
 export function supportsDirectoryPicker(): boolean {
   const win = window as Window & { showDirectoryPicker?: ShowDirectoryPicker }
   return typeof win.showDirectoryPicker === 'function'
 }
 
-export async function saveFilesToDirectory(files: ExportFile[]): Promise<void> {
+export async function pickDirectory(): Promise<DirectoryHandle> {
   const win = window as Window & { showDirectoryPicker?: ShowDirectoryPicker }
   if (!win.showDirectoryPicker) {
     throw new Error('当前浏览器不支持保存到本地文件夹，请改用 ZIP 下载。')
   }
+  return win.showDirectoryPicker({ mode: 'readwrite' })
+}
 
-  const directoryHandle = await win.showDirectoryPicker({ mode: 'readwrite' })
+export async function saveFilesToDirectory(
+  directoryHandle: DirectoryHandle,
+  files: ExportFile[],
+): Promise<void> {
   for (const file of files) {
     const fileHandle = await directoryHandle.getFileHandle(file.name, { create: true })
     const writable = await fileHandle.createWritable()

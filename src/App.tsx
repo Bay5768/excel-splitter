@@ -11,6 +11,7 @@ import {
 } from './lib/excel'
 import { buildFileNames, type NamingMode } from './lib/naming'
 import {
+  pickDirectory,
   saveFilesAsZip,
   saveFilesToDirectory,
   supportsDirectoryPicker,
@@ -26,6 +27,7 @@ function App() {
   const [groups, setGroups] = useState<SplitGroup[]>([])
   const [manualNames, setManualNames] = useState<Record<string, string>>({})
   const [isBusy, setIsBusy] = useState(false)
+  const [isDirectoryPickerOpen, setIsDirectoryPickerOpen] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -127,20 +129,33 @@ function App() {
   }
 
   const handleExportToDirectory = async () => {
-    if (exportFiles.length === 0) {
+    if (exportFiles.length === 0 || isDirectoryPickerOpen) {
       return
     }
-    setIsBusy(true)
     setError('')
     setSuccess('')
+    setIsDirectoryPickerOpen(true)
     try {
-      await saveFilesToDirectory(exportFiles)
+      const directoryHandle = await pickDirectory()
+      setIsBusy(true)
+      await saveFilesToDirectory(directoryHandle, exportFiles)
       setSuccess(`已保存 ${exportFiles.length} 个文件到本地文件夹。`)
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return
+      }
+      if (
+        err instanceof Error &&
+        err.message.includes('File picker already active')
+      ) {
+        setError('目录选择窗口已打开，请先在系统弹窗中完成选择或取消。')
+        return
+      }
       const message = err instanceof Error ? err.message : '保存失败。'
       setError(message)
     } finally {
       setIsBusy(false)
+      setIsDirectoryPickerOpen(false)
     }
   }
 
@@ -172,7 +187,7 @@ function App() {
 
       <section className="mb-5">
         <h2 className="mb-3 text-lg font-semibold text-slate-900">1. 上传文件</h2>
-        <Dropzone onSelectFile={handleSelectFile} disabled={isBusy} />
+        <Dropzone onSelectFile={handleSelectFile} disabled={false} />
         {workbook && (
           <p className="mt-3 text-sm text-slate-600">
             当前文件：{workbook.fileName}，共 {workbook.sheets.length} 个 Sheet
@@ -217,10 +232,12 @@ function App() {
             <button
               type="button"
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-400"
-              disabled={isBusy || !canSaveToDirectory}
+              disabled={isBusy || isDirectoryPickerOpen || !canSaveToDirectory}
               onClick={() => void handleExportToDirectory()}
             >
-              保存到指定文件夹
+              {isDirectoryPickerOpen
+                ? '请在弹窗中选择目录...'
+                : '保存到指定文件夹'}
             </button>
             <button
               type="button"
